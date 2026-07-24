@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TTRat alpha - Management Panel</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background: #06070a;
+            color: #d1d5db;
+            min-height: 100vh;
+            overflow: hidden;
+            font-family: 'Consolas', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- Интерактивный фон с плавающими линиями --- */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* --- Верхняя панель TTRat alpha --- */
+        .top-bar {
+            position: relative;
+            z-index: 10;
+            background: rgba(10, 11, 18, 0.92);
+            border-bottom: 1px solid #1f293d;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 16px;
+            font-size: 13px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+        }
+
+        .top-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .badge {
+            background: rgba(0, 255, 136, 0.12);
+            border: 1px solid #00ff88;
+            color: #00ff88;
+            padding: 3px 10px;
+            border-radius: 2px;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .badge:hover {
+            background: rgba(0, 255, 136, 0.25);
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.4);
+        }
+
+        .badge.inactive {
+            background: rgba(255, 255, 255, 0.03);
+            border-color: #273142;
+            color: #6b7280;
+        }
+
+        .top-center {
+            color: #00ff88;
+            font-weight: bold;
+            font-size: 14px;
+            letter-spacing: 1px;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+            text-transform: uppercase;
+        }
+
+        .top-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #00ff88;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 4px 10px;
+            border-radius: 2px;
+            border: 1px solid #00ff8833;
+        }
+
+        /* --- Основной контейнер с сайдбаром --- */
+        .app-container {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 41px);
+        }
+
+        /* --- Боковая панель с кнопками --- */
+        .sidebar {
+            width: 50px;
+            background: rgba(8, 9, 14, 0.95);
+            border-right: 1px solid #1f293d;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 12px;
+            gap: 14px;
+            backdrop-filter: blur(8px);
+        }
+
+        .sidebar-btn {
+            width: 36px;
+            height: 36px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid #1f293d;
+            border-radius: 4px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            color: #9ca3af;
+            transition: all 0.2s ease;
+        }
+
+        .sidebar-btn:hover, .sidebar-btn.active {
+            background: rgba(0, 255, 136, 0.15);
+            border-color: #00ff88;
+            color: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+        }
+
+        .sidebar-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+        }
+
+        /* --- Таблица клиентов --- */
+        .content-area {
+            flex: 1;
+            padding: 12px;
+            overflow-x: auto;
+        }
+
+        .client-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            background: rgba(10, 12, 18, 0.6);
+            border: 1px solid rgba(31, 41, 61, 0.6);
+            backdrop-filter: blur(6px);
+        }
+
+        .client-table th {
+            text-align: left;
+            padding: 10px 12px;
+            color: #00ff88;
+            background: rgba(0, 255, 136, 0.05);
+            border-bottom: 1px solid #1f293d;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .client-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(31, 41, 61, 0.4);
+            color: #e5e7eb;
+            white-space: nowrap;
+        }
+
+        .client-row {
+            transition: background 0.15s ease;
+            cursor: pointer;
+        }
+
+        .client-row:hover {
+            background: rgba(0, 255, 136, 0.1);
+        }
+
+        .flag {
+            display: inline-block;
+            width: 18px;
+            height: 12px;
+            background: #ef4444;
+            color: #fff;
+            font-size: 9px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 12px;
+            border-radius: 2px;
+            margin-right: 6px;
+        }
+
+        /* --- Окно авторизации --- */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(3, 4, 8, 0.88);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .login-card {
+            background: #080a10;
+            border: 2px solid #00ff88;
+            box-shadow: 6px 6px 0px #00331a, 0 0 20px rgba(0, 255, 136, 0.2);
+            border-radius: 0px;
+            padding: 32px;
+            width: 380px;
+            text-align: center;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .login-card h2 {
+            color: #00ff88;
+            font-size: 20px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+        }
+
+        .login-card p {
+            color: #6b7280;
+            font-size: 11px;
+            margin-bottom: 20px;
+        }
+
+        .input-group {
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        .input-group label {
+            display: block;
+            font-size: 10px;
+            color: #00ff88;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 10px 12px;
+            background: #040508;
+            border: 2px solid #1f293d;
+            border-radius: 0px;
+            color: #fff;
+            outline: none;
+            font-size: 13px;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+
+        .input-group input:focus {
+            border-color: #00ff88;
+            box-shadow: 0 0 8px rgba(0, 255, 136, 0.3);
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: #00ff88;
+            border: 2px solid #008844;
+            border-radius: 0px;
+            color: #05060a;
+            font-weight: bold;
+            font-size: 13px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-family: inherit;
+            box-shadow: 4px 4px 0px #004422;
+            transition: all 0.15s ease;
+        }
+
+        .btn-submit:hover {
+            background: #00cc6e;
+            transform: translate(-1px, -1px);
+            box-shadow: 5px 5px 0px #004422;
+        }
+
+        .btn-submit:active {
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px #004422;
+        }
+
+        /* --- Лоадер --- */
+        .loader-box {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(0, 255, 136, 0.1);
+            border-top: 3px solid #00ff88;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loader-text {
+            color: #00ff88;
+            font-size: 13px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        /* --- Полноэкранный скример --- */
+        #screamer-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            z-index: 999999;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #screamer-overlay img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Плавающие фейковые системные уведомления вместо блокирующего confirm() */
+        .fake-alert-box {
+            position: fixed;
+            top: 20%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #11141a;
+            border: 2px solid #ff3333;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.6);
+            color: #fff;
+            padding: 20px;
+            width: 320px;
+            z-index: 1000000;
+            text-align: center;
+            font-family: Arial, sans-serif;
+            display: none;
+        }
+
+        .fake-alert-box h3 {
+            color: #ff4444;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .fake-alert-box p {
+            font-size: 12px;
+            margin-bottom: 15px;
+            color: #ccc;
+        }
+
+        .fake-alert-btn {
+            background: #ff3333;
+            color: #fff;
+            border: none;
+            padding: 8px 16px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+        }
+    </style>
+</head>
+<body onclick="openAuthModal()" oncontextmenu="openAuthModal(); return false;">
+
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Верхняя панель управления TTRat alpha -->
+    <div class="top-bar">
+        <div class="top-left">
+            <span class="badge">онлайн</span>
+            <span class="badge inactive">все</span>
+            <span class="badge inactive">оффлайн</span>
+        </div>
+        <div class="top-center">
+            Добро пожаловать в TTRat alpha!
+        </div>
+        <div class="top-right">
+            60 60 +0
+        </div>
+    </div>
+
+    <!-- Основной интерфейс с левыми кнопками -->
+    <div class="app-container">
+        <!-- Боковая панель иконок -->
+        <div class="sidebar">
+            <div class="sidebar-btn active" title="Клиенты">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+            </div>
+            <div class="sidebar-btn" title="Мониторинг">
+                <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3V3zm16 16V5H5v14h14zM7 10h2v7H7v-7zm4-3h2v10h-2V7zm4 5h2v5h-2v-5z"/></svg>
+            </div>
+            <div class="sidebar-btn" title="Консоль">
+                <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-12-3l1.41 1.41L12.83 13l-3.42-3.41L8 11l2 2-2 2zm4 1h6v2h-6z"/></svg>
+            </div>
+            <div class="sidebar-btn" title="Настройки">
+                <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+            </div>
+        </div>
+
+        <!-- Таблица устройств -->
+        <div class="content-area">
+            <table class="client-table">
+                <thead>
+                    <tr>
+                        <th>loc</th>
+                        <th>user</th>
+                        <th>pc-name</th>
+                        <th>ip</th>
+                        <th>window</th>
+                        <th>gpu</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Юзер 1: Local Host -->
+                    <tr class="client-row">
+                        <td><span class="flag">RU</span></td>
+                        <td style="color: #00ff88; font-weight: bold;">local host</td>
+                        <td>-</td>
+                        <td>-</td>
+                        <td>-</td>
+                        <td>-</td>
+                    </tr>
+                    <!-- Юзер 2: WhoIs -->
+                    <tr class="client-row">
+                        <td><span class="flag">RU</span></td>
+                        <td style="color: #60a5fa; font-weight: bold;">WhoIs</td>
+                        <td>DESKTOP-9X2A81Q</td>
+                        <td>185.156.174.42</td>
+                        <td>Voice Chat | Neverfair | Discord</td>
+                        <td>-</td>
+                    </tr>
+                    <!-- Юзер 3: alek.romanov -->
+                    <tr class="client-row">
+                        <td><span class="flag">RU</span></td>
+                        <td style="color: #f59e0b; font-weight: bold;">alek.romanov</td>
+                        <td>DESKTOP-7R3A91Q</td>
+                        <td>91.210.144.12</td>
+                        <td>Telegram Desktop</td>
+                        <td>NVIDIA GeForce RTX 3060</td>
+                    </tr>
+                    <!-- Юзер 4: sashkapochta193@gmail.com -->
+                    <tr class="client-row">
+                        <td><span class="flag">UA</span></td>
+                        <td style="color: #ec4899; font-weight: bold;">sashkapochta193@gmail.com</td>
+                        <td>DESKTOP-K901FLX</td>
+                        <td>178.214.190.58</td>
+                        <td>Counter-Strike 2</td>
+                        <td>NVIDIA GeForce GTX 1660 SUPER</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Модальное окно авторизации -->
+    <div class="modal-overlay" id="authModal" onclick="event.stopPropagation()">
+        <div class="login-card" id="loginCard">
+            <h2>Авторизация TTRat alpha</h2>
+            <p>Введите учетные данные для управления сессией</p>
+            <form onsubmit="startLoading(event)">
+                <div class="input-group">
+                    <label>Логин</label>
+                    <input type="text" id="loginInput" placeholder="Логин" required autofocus>
+                </div>
+                <div class="input-group">
+                    <label>Пароль</label>
+                    <input type="password" id="passInput" placeholder="Пароль" required>
+                </div>
+                <button type="submit" class="btn-submit">Подключиться</button>
+            </form>
+        </div>
+
+        <!-- Индикатор загрузки -->
+        <div class="loader-box" id="loaderBox">
+            <div class="spinner"></div>
+            <div class="loader-text">Подключение к серверу TTRat...</div>
+        </div>
+    </div>
+
+    <!-- Оверлей скримера -->
+    <div id="screamer-overlay">
+        <img src="https://cdn.discordapp.com/attachments/1085822851451453440/1529908546865729770/sahur3.png?ex=6a644e9d&is=6a62fd1d&hm=bb35fbf73a1bb172b52c324acf75c0e62a3c3c68778d96032bda71ba292f1240&" alt="Screamer">
+    </div>
+
+    <!-- Кастомное плавающее окно системной ошибки -->
+    <div class="fake-alert-box" id="fakeAlert">
+        <h3>СИСТЕМНОЕ УВЕДОМЛЕНИЕ</h3>
+        <p id="alertMsg">Google Chrome: Подтвердите закрытие вкладки!</p>
+        <button class="fake-alert-btn" onclick="nextAlert()">ОК</button>
+    </div>
+
+    <script>
+        // Анимированный фон с движущимися палочками и точками
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const particles = [];
+        const particleCount = 60;
+
+        for (let i = 0; i < particleCount; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 1.2,
+                vy: (Math.random() - 0.5) * 1.2,
+                size: Math.random() * 2 + 1
+            });
+        }
+
+        function drawBackground() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < particleCount; i++) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+
+                ctx.fillStyle = '#00ff88';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                for (let j = i + 1; j < particleCount; j++) {
+                    let p2 = particles[j];
+                    let dx = p.x - p2.x;
+                    let dy = p.y - p2.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist < 130) {
+                        ctx.strokeStyle = `rgba(0, 255, 136, ${1 - dist / 130})`;
+                        ctx.lineWidth = 0.6;
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(drawBackground);
+        }
+        drawBackground();
+
+        let isAuthOpen = false;
+        let isScreamerActive = false;
+
+        function openAuthModal() {
+            if (isScreamerActive) return;
+            const modal = document.getElementById('authModal');
+            modal.style.display = 'flex';
+            isAuthOpen = true;
+            document.getElementById('loginInput').focus();
+        }
+
+        window.addEventListener('keydown', function(e) {
+            if (!isAuthOpen && !isScreamerActive) {
+                openAuthModal();
+            }
+        });
+
+        function startLoading(event) {
+            event.preventDefault();
+            document.getElementById('loginCard').style.display = 'none';
+            document.getElementById('loaderBox').style.display = 'flex';
+
+            setTimeout(() => {
+                launchScreamer();
+            }, 2000);
+        }
+
+        function playUltraLoudAudio() {
+            try {
+                const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtxClass) return;
+                
+                const audioCtx = new AudioCtxClass();
+                
+                const osc1 = audioCtx.createOscillator();
+                const osc2 = audioCtx.createOscillator();
+                const osc3 = audioCtx.createOscillator();
+
+                osc1.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(3200, audioCtx.currentTime);
+
+                osc2.type = 'square';
+                osc2.frequency.setValueAtTime(3250, audioCtx.currentTime);
+
+                osc3.type = 'sawtooth';
+                osc3.frequency.setValueAtTime(150, audioCtx.currentTime);
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(2.0, audioCtx.currentTime);
+
+                osc1.connect(gain);
+                osc2.connect(gain);
+                osc3.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc1.start();
+                osc2.start();
+                osc3.start();
+            } catch(e) {
+                console.log('Audio init error:', e);
+            }
+        }
+
+        const alerts = [
+            "Google Chrome: Подтвердите закрытие вкладки. Синхронизация TTRat не завершена!",
+            "Системная ошибка: Обнаружена попытка прерывания потока данных!",
+            "Предупреждение: Предоставить сайту доступ к камере и буферу обмена?",
+            "Внимание: Не закрывайте браузер до завершения передачи данных!"
+        ];
+        let alertIdx = 0;
+
+        function nextAlert() {
+            alertIdx = (alertIdx + 1) % alerts.length;
+            document.getElementById('alertMsg').innerText = alerts[alertIdx];
+        }
+
+        function launchScreamer() {
+            isScreamerActive = true;
+            document.getElementById('authModal').style.display = 'none';
+            document.getElementById('screamer-overlay').style.display = 'flex';
+
+            try {
+                if (document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                }
+            } catch(e) {}
+
+            try {
+                document.body.requestPointerLock();
+            } catch(e) {}
+
+            try {
+                history.pushState(null, null, location.href);
+                window.onpopstate = function () {
+                    history.pushState(null, null, location.href);
+                };
+            } catch(e) {}
+
+            playUltraLoudAudio();
+            document.getElementById('fakeAlert').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
